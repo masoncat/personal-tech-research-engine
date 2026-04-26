@@ -12,3 +12,13 @@ export const scoreThresholds = {
   autoIngest: 70,
   archive: 35
 };
+
+export function mergeRuntimePaths(
+  defaults: Partial<RuntimePaths> = {},
+  overrides: Partial<RuntimePaths> = {}
+): RuntimePaths {
+  return resolveRuntimePaths({
+    stateRoot: overrides.stateRoot ?? defaults.stateRoot,
+    vaultRoot: overrides.vaultRoot ?? defaults.vaultRoot
+  });
+}

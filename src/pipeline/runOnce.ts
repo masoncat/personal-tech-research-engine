@@ -8,6 +8,7 @@ import { evaluateMaterial } from '../evaluation/score.js';
 import { writeSourceCard } from '../sync/writeSourceCard.js';
 import { resolveRuntimePaths } from '../config.js';
 import type { CollectInput } from '../connectors/types.js';
+import type { ProjectRssFeed } from '../projectConfig.js';
 
 export interface RunOnceOptions {
   input: CollectInput;
@@ -47,6 +48,17 @@ async function collectInput(input: CollectInput): Promise<RawSourceRecord[]> {
       return collectRssFeed(await response.text(), input.feedUrl);
     }
   }
+}
+
+async function collectFeed(feed: ProjectRssFeed): Promise<RawSourceRecord[]> {
+  if (feed.xmlPath) {
+    return collectRssFeed(await loadRssXmlFile(feed.xmlPath), feed.url);
+  }
+  const response = await fetch(feed.url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch RSS feed ${feed.url}: ${response.status}`);
+  }
+  return collectRssFeed(await response.text(), feed.url);
 }
 
 function findDuplicates(material: Material, existingMaterials: Material[]): string[] {
@@ -111,6 +123,23 @@ export async function collectOnly(input: CollectInput, stateRoot: string): Promi
   return rawRecords.length;
 }
 
+export async function collectConfiguredFeeds(
+  feeds: ProjectRssFeed[],
+  stateRoot: string
+): Promise<number> {
+  const runtime = resolveRuntimePaths({ stateRoot });
+  const store = createStore(runtime.stateRoot);
+  await store.ensureReady();
+
+  let count = 0;
+  for (const feed of feeds) {
+    const rawRecords = await collectFeed(feed);
+    await Promise.all(rawRecords.map((record) => store.writeRaw(record)));
+    count += rawRecords.length;
+  }
+  return count;
+}
+
 export async function ingestStored(stateRoot: string): Promise<number> {
   const runtime = resolveRuntimePaths({ stateRoot });
   const store = createStore(runtime.stateRoot);
@@ -167,4 +196,56 @@ export async function syncStored(stateRoot: string, vaultRoot: string): Promise<
 
 export async function loadRssXmlFile(filePath: string): Promise<string> {
   return readFile(filePath, 'utf8');
+}
+
+export async function runConfiguredRssFeeds(
+  feeds: ProjectRssFeed[],
+  runtime?: {
+    stateRoot?: string;
+    vaultRoot?: string;
+  }
+): Promise<RunOnceSummary> {
+  const resolvedRuntime = resolveRuntimePaths(runtime);
+  const store = createStore(resolvedRuntime.stateRoot);
+  await store.ensureReady();
+
+  let rawCount = 0;
+  let materialCount = 0;
+  let syncedCount = 0;
+
+  for (const feed of feeds) {
+    const rawRecords = await collectFeed(feed);
+    rawCount += rawRecords.length;
+    await Promise.all(rawRecords.map((record) => store.writeRaw(record)));
+
+    const existingMaterials = await store.listMaterials();
+    const materials = await Promise.all(rawRecords.map((record) => ingestRawRecord(record)));
+    materialCount += materials.length;
+    await Promise.all(materials.map((material) => store.writeMaterial(material)));
+
+    for (const material of materials) {
+      const duplicateOf = findDuplicates(material, existingMaterials);
+      const evaluation = evaluateMaterial(material, { duplicateOf });
+      await store.writeEvaluation(evaluation);
+
+      if (evaluation.route === 'auto-ingest') {
+        const existingSync = await store.readSyncRecord(material.id);
+        if (!existingSync) {
+          const result = await writeSourceCard(material, evaluation, { vaultRoot: resolvedRuntime.vaultRoot });
+          await store.writeSyncRecord({
+            materialId: material.id,
+            notePath: result.path,
+            syncedAt: new Date().toISOString()
+          });
+        }
+        syncedCount += 1;
+      }
+    }
+  }
+
+  return {
+    rawCount,
+    materialCount,
+    syncedCount
+  };
 }

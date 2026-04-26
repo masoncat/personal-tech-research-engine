@@ -1,6 +1,7 @@
-import { resolveRuntimePaths } from './config.js';
-import { collectOnly, ingestStored, loadRssXmlFile, runOnce, scoreStored, syncStored } from './pipeline/runOnce.js';
+import { mergeRuntimePaths, resolveRuntimePaths } from './config.js';
+import { collectConfiguredFeeds, collectOnly, ingestStored, loadRssXmlFile, runConfiguredRssFeeds, runOnce, scoreStored, syncStored } from './pipeline/runOnce.js';
 import type { CollectInput } from './connectors/types.js';
+import { loadProjectConfig } from './projectConfig.js';
 
 function parseOptions(args: string[]): Record<string, string> {
   const options: Record<string, string> = {};
@@ -31,15 +32,51 @@ function buildInput(command: string, options: Record<string, string>): CollectIn
 
 export async function runCli(argv: string[]): Promise<number> {
   const [command, ...rest] = argv;
+  const subcommand = rest[0] && !rest[0].startsWith('--') ? rest[0] : undefined;
   const options = parseOptions(rest);
-  const runtime = resolveRuntimePaths({
-    stateRoot: options['state-root'],
-    vaultRoot: options.vault
-  });
 
   try {
+    const projectConfig = options.config ? await loadProjectConfig(options.config) : undefined;
+    const runtime = projectConfig
+      ? mergeRuntimePaths(
+          {
+            stateRoot: projectConfig.stateRoot,
+            vaultRoot: projectConfig.vaultRoot
+          },
+          {
+            stateRoot: options['state-root'],
+            vaultRoot: options.vault
+          }
+        )
+      : resolveRuntimePaths({
+          stateRoot: options['state-root'],
+          vaultRoot: options.vault
+        });
+
     switch (command) {
+      case 'sources': {
+        if (subcommand !== 'list') {
+          console.error('Supported sources command: sources list');
+          return 1;
+        }
+        if (!projectConfig) {
+          console.error('sources list requires --config');
+          return 1;
+        }
+        for (const feed of projectConfig.rssFeeds) {
+          console.log(feed.url);
+        }
+        return 0;
+      }
       case 'collect': {
+        if (options['from-config'] === 'true') {
+          if (!projectConfig) {
+            throw new Error('collect --from-config requires --config');
+          }
+          const count = await collectConfiguredFeeds(projectConfig.rssFeeds, runtime.stateRoot);
+          console.log(`Collected ${count} raw record(s).`);
+          return 0;
+        }
         const input = buildInput(command, options);
         if (input.kind === 'rss' && input.xml) {
           input.xml = await loadRssXmlFile(input.xml);
@@ -64,6 +101,18 @@ export async function runCli(argv: string[]): Promise<number> {
         return 0;
       }
       case 'run-once': {
+        if (options['from-config'] === 'true') {
+          if (!projectConfig) {
+            throw new Error('run-once --from-config requires --config');
+          }
+          const input = buildInput(command, options);
+          if (input.kind !== 'rss') {
+            throw new Error('run-once --from-config only supports --kind rss');
+          }
+          const result = await runConfiguredRssFeeds(projectConfig.rssFeeds, runtime);
+          console.log(JSON.stringify(result));
+          return 0;
+        }
         const input = buildInput(command, options);
         if (input.kind === 'rss' && input.xml) {
           input.xml = await loadRssXmlFile(input.xml);
@@ -76,7 +125,7 @@ export async function runCli(argv: string[]): Promise<number> {
         return 0;
       }
       default:
-        console.error('Supported commands: collect, ingest, score, sync, run-once');
+        console.error('Supported commands: collect, ingest, score, sync, run-once, sources');
         return 1;
     }
   } catch (error) {
