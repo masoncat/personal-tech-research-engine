@@ -1,7 +1,9 @@
+import { readFile } from 'node:fs/promises';
 import { mergeRuntimePaths, resolveRuntimePaths } from './config.js';
 import { collectConfiguredFeeds, collectOnly, ingestStored, loadRssXmlFile, runConfiguredRssFeeds, runOnce, scoreStored, syncStored } from './pipeline/runOnce.js';
 import type { CollectInput } from './connectors/types.js';
-import { loadProjectConfig } from './projectConfig.js';
+import { importFeedsIntoProjectConfig, loadProjectConfig } from './projectConfig.js';
+import { parseOpmlFeeds } from './opml.js';
 
 function parseOptions(args: string[]): Record<string, string> {
   const options: Record<string, string> = {};
@@ -55,18 +57,33 @@ export async function runCli(argv: string[]): Promise<number> {
 
     switch (command) {
       case 'sources': {
-        if (subcommand !== 'list') {
-          console.error('Supported sources command: sources list');
-          return 1;
+        if (subcommand === 'list') {
+          if (!projectConfig) {
+            console.error('sources list requires --config');
+            return 1;
+          }
+          for (const feed of projectConfig.rssFeeds) {
+            console.log(feed.url);
+          }
+          return 0;
         }
-        if (!projectConfig) {
-          console.error('sources list requires --config');
-          return 1;
+        if (subcommand === 'import-opml') {
+          if (!options.config) {
+            console.error('sources import-opml requires --config');
+            return 1;
+          }
+          if (!options.path) {
+            console.error('sources import-opml requires --path');
+            return 1;
+          }
+          const opml = await readFile(options.path, 'utf8');
+          const feeds = parseOpmlFeeds(opml);
+          const result = await importFeedsIntoProjectConfig(options.config, feeds);
+          console.log(JSON.stringify(result));
+          return 0;
         }
-        for (const feed of projectConfig.rssFeeds) {
-          console.log(feed.url);
-        }
-        return 0;
+        console.error('Supported sources commands: sources list, sources import-opml');
+        return 1;
       }
       case 'collect': {
         if (options['from-config'] === 'true') {

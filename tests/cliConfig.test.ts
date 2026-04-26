@@ -121,4 +121,53 @@ describe('config-aware cli flows', () => {
     );
     expect(note).toContain('Configured Post');
   });
+
+  it('imports OPML feeds into config and deduplicates by feed URL', async () => {
+    const { configPath, root } = await createConfigFixture();
+    const opmlPath = path.join(root, 'subscriptions.opml');
+    await writeFile(
+      opmlPath,
+      `<?xml version="1.0" encoding="UTF-8"?>
+      <opml version="1.0">
+        <body>
+          <outline text="AI Coding">
+            <outline
+              text="Configured Feed"
+              title="Configured Feed"
+              type="rss"
+              xmlUrl="https://example.com/feed.xml"
+              htmlUrl="https://example.com" />
+            <outline
+              text="New Feed"
+              title="New Feed"
+              type="rss"
+              xmlUrl="https://example.com/feed-2.xml"
+              htmlUrl="https://example.com/two" />
+          </outline>
+        </body>
+      </opml>`
+    );
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    const exitCode = await runCli(['sources', 'import-opml', '--config', configPath, '--path', opmlPath]);
+
+    expect(exitCode).toBe(0);
+    expect(errorSpy).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"imported":1'));
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('"skipped":1'));
+
+    const config = JSON.parse(await readFile(configPath, 'utf8')) as {
+      rssFeeds: Array<{ url: string; title?: string; siteUrl?: string; folder?: string }>;
+    };
+
+    expect(config.rssFeeds).toHaveLength(2);
+    expect(config.rssFeeds).toContainEqual({
+      url: 'https://example.com/feed-2.xml',
+      title: 'New Feed',
+      siteUrl: 'https://example.com/two',
+      folder: 'AI Coding'
+    });
+  });
 });
