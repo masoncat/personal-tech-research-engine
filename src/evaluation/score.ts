@@ -1,0 +1,68 @@
+import { scoreThresholds } from '../config.js';
+import type { Material, MaterialEvaluation } from '../domain.js';
+
+export interface EvaluationContext {
+  duplicateOf?: string[];
+}
+
+const relevanceTerms = ['agent', 'workflow', 'mcp', 'research', 'tool', 'coding', 'reliability', 'knowledge'];
+
+function clamp(value: number): number {
+  return Math.max(0, Math.min(100, Math.round(value)));
+}
+
+function computeRecencyBoost(publishedAt: string | null): number {
+  if (!publishedAt) {
+    return 5;
+  }
+  const ageInDays = (Date.now() - new Date(publishedAt).getTime()) / (1000 * 60 * 60 * 24);
+  if (ageInDays <= 30) {
+    return 20;
+  }
+  if (ageInDays <= 180) {
+    return 12;
+  }
+  return 4;
+}
+
+export function evaluateMaterial(material: Material, context: EvaluationContext = {}): MaterialEvaluation {
+  const contentLower = `${material.title} ${material.content}`.toLowerCase();
+  const hitCount = relevanceTerms.filter((term) => contentLower.includes(term)).length;
+  const headingBonus = material.content.includes('#') ? 10 : 0;
+  const relevanceScore = clamp(30 + hitCount * 10);
+  const qualityScore = clamp(
+    20 +
+      Math.min(material.content.length / 8, 35) +
+      headingBonus +
+      (material.sourceType === 'doc' ? 10 : 0) +
+      (material.sourceType === 'paper' ? 8 : 0) +
+      (material.sourceType === 'article' ? 5 : 0)
+  );
+  const noveltyScore = clamp(20 + computeRecencyBoost(material.publishedAt) + (context.duplicateOf?.length ? -20 : 10));
+  const duplicateOf = context.duplicateOf ?? [];
+  const totalScore = clamp((relevanceScore + qualityScore + noveltyScore) / 3 + (duplicateOf.length ? 0 : 15));
+
+  let route: MaterialEvaluation['route'];
+  if (!material.content.trim()) {
+    route = 'reject';
+  } else if (duplicateOf.length > 0) {
+    route = 'archive';
+  } else if (totalScore >= scoreThresholds.autoIngest) {
+    route = 'auto-ingest';
+  } else if (totalScore >= scoreThresholds.archive) {
+    route = 'archive';
+  } else {
+    route = 'reject';
+  }
+
+  return {
+    materialId: material.id,
+    relevanceScore,
+    qualityScore,
+    noveltyScore,
+    totalScore,
+    duplicateOf,
+    conflictFlags: [],
+    route
+  };
+}
