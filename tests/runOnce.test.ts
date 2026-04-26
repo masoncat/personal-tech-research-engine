@@ -1,8 +1,8 @@
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runOnce } from '../src/pipeline/runOnce.js';
+import { runConfiguredRssFeeds, runOnce } from '../src/pipeline/runOnce.js';
 
 const cleanupPaths: string[] = [];
 
@@ -39,5 +39,93 @@ describe('runOnce', () => {
     );
     expect(note).toContain('type: source-card');
     expect(note).toContain('Sample Heading');
+  });
+
+  it('continues configured rss processing when one article fetch returns 403', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'ptre-run-rss-'));
+    cleanupPaths.push(root);
+
+    const originalFetch = globalThis.fetch;
+    const feedPath = path.join(root, 'feed.xml');
+    const feedXml = `<?xml version="1.0"?>
+      <rss version="2.0">
+        <channel>
+          <title>OpenAI Feed</title>
+          <item>
+            <title>OpenAI Coding Update</title>
+            <link>https://example.com/coding</link>
+            <pubDate>Sat, 26 Apr 2026 12:00:00 GMT</pubDate>
+          </item>
+          <item>
+            <title>OpenAI Policy Update</title>
+            <link>https://example.com/policy</link>
+            <pubDate>Sat, 26 Apr 2026 12:00:00 GMT</pubDate>
+          </item>
+        </channel>
+      </rss>`;
+    await (await import('node:fs/promises')).writeFile(feedPath, feedXml);
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url === 'https://example.com/coding') {
+        return new Response(
+          '<html><head><title>OpenAI Coding Update</title></head><body><article><p>codex agents sdk api developer workflow update '.repeat(5) + '</p></article></body></html>',
+          { status: 200 }
+        );
+      }
+      if (url === 'https://example.com/policy') {
+        return new Response('forbidden', { status: 403 });
+      }
+      throw new Error(`Unexpected fetch: ${url}`);
+    }) as typeof fetch;
+
+    try {
+      const result = await runConfiguredRssFeeds(
+        [
+          {
+            url: 'https://example.com/feed.xml',
+            xmlPath: feedPath,
+            title: 'OpenAI News',
+            folder: 'AI Coding/Primary',
+            tier: 'primary',
+            weight: 1
+          }
+        ],
+        {
+          stateRoot: path.join(root, 'state'),
+          vaultRoot: path.join(root, 'vault')
+        }
+      );
+      expect(result.rawCount).toBe(2);
+      expect(result.materialCount).toBe(2);
+      expect(result.syncedCount).toBe(1);
+
+      const note = await readFile(
+        path.join(root, 'vault', '02 Sources', 'News', 'openai-coding-update.md'),
+        'utf8'
+      );
+      expect(note).toContain('OpenAI Coding Update');
+
+      const materialFiles = await readdir(path.join(root, 'state', 'materials'));
+      expect(materialFiles).toHaveLength(2);
+      const materials = await Promise.all(
+        materialFiles.map(async (file) =>
+          JSON.parse(await readFile(path.join(root, 'state', 'materials', file), 'utf8')) as {
+            sourceUrl: string;
+            normalizedMetadata: Record<string, unknown>;
+            content: string;
+          }
+        )
+      );
+      const rejectMaterial = materials.find((material) => material.sourceUrl === 'https://example.com/policy');
+      expect(rejectMaterial).toBeTruthy();
+      if (!rejectMaterial) {
+        throw new Error('Expected reject material for 403 article');
+      }
+      expect(rejectMaterial.content).toBe('');
+      expect(rejectMaterial.normalizedMetadata.ingestError).toBe('Failed to fetch https://example.com/policy: 403');
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

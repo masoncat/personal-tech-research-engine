@@ -94,6 +94,46 @@ function findDuplicates(material: Material, existingMaterials: Material[]): stri
     .map((candidate) => candidate.id);
 }
 
+function inferRejectedSourceType(record: RawSourceRecord): Material['sourceType'] {
+  if (record.kind === 'pdf') {
+    return 'paper';
+  }
+  if (record.feedUrl || record.metadata?.sourceHint === 'rss') {
+    return 'news';
+  }
+  if (record.sourceUrl?.includes('/docs') || record.sourceUrl?.includes('docs.')) {
+    return 'doc';
+  }
+  return 'article';
+}
+
+async function ingestRecordSafely(record: RawSourceRecord): Promise<Material> {
+  try {
+    return await ingestRawRecord(record);
+  } catch (error) {
+    return {
+      id: record.id,
+      sourceType: inferRejectedSourceType(record),
+      sourceUrl: record.sourceUrl ?? (record.sourcePath ? `file://${record.sourcePath}` : ''),
+      title: record.title ?? 'Untitled',
+      content: '',
+      publishedAt: record.publishedAt ?? null,
+      collectedAt: record.collectedAt,
+      normalizedMetadata: {
+        sourcePath: record.sourcePath ?? null,
+        feedUrl: record.feedUrl ?? null,
+        feedTitle: record.metadata?.feedTitle ?? null,
+        feedSiteUrl: record.metadata?.feedSiteUrl ?? null,
+        feedFolder: record.metadata?.feedFolder ?? null,
+        feedTier: record.metadata?.feedTier ?? null,
+        feedWeight: record.metadata?.feedWeight ?? null,
+        ingestError: error instanceof Error ? error.message : String(error),
+        summaryPreview: ''
+      }
+    };
+  }
+}
+
 export async function runOnce(options: RunOnceOptions): Promise<RunOnceSummary> {
   const runtime = resolveRuntimePaths(options.runtime);
   const store = createStore(runtime.stateRoot);
@@ -103,7 +143,7 @@ export async function runOnce(options: RunOnceOptions): Promise<RunOnceSummary> 
   await Promise.all(rawRecords.map((record) => store.writeRaw(record)));
 
   const existingMaterials = await store.listMaterials();
-  const materials = await Promise.all(rawRecords.map((record) => ingestRawRecord(record)));
+  const materials = await Promise.all(rawRecords.map((record) => ingestRecordSafely(record)));
 
   await Promise.all(materials.map((material) => store.writeMaterial(material)));
 
@@ -164,7 +204,7 @@ export async function ingestStored(stateRoot: string): Promise<number> {
   const runtime = resolveRuntimePaths({ stateRoot });
   const store = createStore(runtime.stateRoot);
   const raws = await store.listRaw();
-  const materials = await Promise.all(raws.map((record) => ingestRawRecord(record)));
+  const materials = await Promise.all(raws.map((record) => ingestRecordSafely(record)));
   await Promise.all(materials.map((material) => store.writeMaterial(material)));
   return materials.length;
 }
@@ -239,7 +279,7 @@ export async function runConfiguredRssFeeds(
     await Promise.all(rawRecords.map((record) => store.writeRaw(record)));
 
     const existingMaterials = await store.listMaterials();
-    const materials = await Promise.all(rawRecords.map((record) => ingestRawRecord(record)));
+    const materials = await Promise.all(rawRecords.map((record) => ingestRecordSafely(record)));
     materialCount += materials.length;
     await Promise.all(materials.map((material) => store.writeMaterial(material)));
 
