@@ -6,6 +6,19 @@ export interface EvaluationContext {
 }
 
 const relevanceTerms = ['agent', 'workflow', 'mcp', 'research', 'tool', 'coding', 'reliability', 'knowledge'];
+const aiCodingPrimaryTerms = [
+  'codex',
+  'agent',
+  'agents',
+  'sdk',
+  'api',
+  'coding',
+  'developer',
+  'workflow',
+  'tool use',
+  'responses api',
+  'websocket'
+];
 
 function clamp(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)));
@@ -48,13 +61,27 @@ function readFeedTierBonus(material: Material): number {
   }
 }
 
+function readFeedFolder(material: Material): string {
+  const raw = material.normalizedMetadata.feedFolder;
+  return typeof raw === 'string' ? raw : '';
+}
+
+function countTopicKeywordHits(contentLower: string, terms: string[]): number {
+  return terms.filter((term) => contentLower.includes(term)).length;
+}
+
 export function evaluateMaterial(material: Material, context: EvaluationContext = {}): MaterialEvaluation {
   const contentLower = `${material.title} ${material.content}`.toLowerCase();
   const hitCount = relevanceTerms.filter((term) => contentLower.includes(term)).length;
   const headingBonus = material.content.includes('#') ? 10 : 0;
   const feedWeight = readFeedWeight(material);
   const feedTierBonus = readFeedTierBonus(material);
-  const relevanceScore = clamp(30 + hitCount * 10);
+  const feedFolder = readFeedFolder(material);
+  const isAiCodingPrimary = feedFolder.startsWith('AI Coding') && material.normalizedMetadata.feedTier === 'primary';
+  const aiCodingHits = isAiCodingPrimary ? countTopicKeywordHits(contentLower, aiCodingPrimaryTerms) : 0;
+  const aiCodingRelevanceBonus = Math.min(aiCodingHits * 4, 20);
+  const aiCodingMismatchPenalty = isAiCodingPrimary && aiCodingHits === 0 ? -18 : 0;
+  const relevanceScore = clamp(30 + hitCount * 10 + aiCodingRelevanceBonus + aiCodingMismatchPenalty);
   const qualityScore = clamp(
     20 +
       Math.min(material.content.length / 8, 35) +
@@ -62,6 +89,7 @@ export function evaluateMaterial(material: Material, context: EvaluationContext 
       (material.sourceType === 'doc' ? 10 : 0) +
       (material.sourceType === 'paper' ? 8 : 0) +
       (material.sourceType === 'article' ? 5 : 0) +
+      (isAiCodingPrimary && aiCodingHits === 0 ? -10 : 0) +
       feedTierBonus
   );
   const noveltyScore = clamp(20 + computeRecencyBoost(material.publishedAt) + (context.duplicateOf?.length ? -20 : 10));

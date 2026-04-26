@@ -83,4 +83,43 @@ describe('evaluateMaterial', () => {
 
     expect(primaryEvaluation.totalScore).toBeGreaterThan(watchlistEvaluation.totalScore);
   });
+
+  it('prefers AI Coding primary items that match coding workflow keywords', () => {
+    const codingMaterial: Material = {
+      id: 'mat-5',
+      sourceType: 'news',
+      sourceUrl: 'https://example.com/coding',
+      title: 'Codex and Agents SDK updates',
+      content: 'codex agents sdk api developer workflow improvements '.repeat(8),
+      publishedAt: recentIso,
+      collectedAt: recentIso,
+      normalizedMetadata: {
+        contentHash: 'hash-5',
+        feedTier: 'primary',
+        feedWeight: 1,
+        feedFolder: 'AI Coding/Primary'
+      }
+    };
+
+    const unrelatedMaterial: Material = {
+      ...codingMaterial,
+      id: 'mat-6',
+      sourceUrl: 'https://example.com/policy',
+      title: 'Board and policy update',
+      content: 'board governance policy partnership philanthropy update '.repeat(8),
+      normalizedMetadata: {
+        contentHash: 'hash-6',
+        feedTier: 'primary',
+        feedWeight: 1,
+        feedFolder: 'AI Coding/Primary'
+      }
+    };
+
+    const codingEvaluation = evaluateMaterial(codingMaterial);
+    const unrelatedEvaluation = evaluateMaterial(unrelatedMaterial);
+
+    expect(codingEvaluation.totalScore).toBeGreaterThan(unrelatedEvaluation.totalScore);
+    expect(codingEvaluation.route).toBe('auto-ingest');
+    expect(unrelatedEvaluation.route).not.toBe('auto-ingest');
+  });
 });

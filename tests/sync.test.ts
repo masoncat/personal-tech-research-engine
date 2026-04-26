@@ -26,7 +26,9 @@ describe('writeSourceCard', () => {
       publishedAt: '2026-04-20T00:00:00.000Z',
       collectedAt: '2026-04-26T00:00:00.000Z',
       normalizedMetadata: {
-        summaryPreview: 'This is a useful article'
+        summaryPreview: 'This is a useful article',
+        feedFolder: 'AI Coding/Primary',
+        feedTier: 'primary'
       }
     };
     const evaluation: MaterialEvaluation = {
@@ -49,6 +51,8 @@ describe('writeSourceCard', () => {
     const note = await readFile(result.path, 'utf8');
     expect(note).toContain('type: source-card');
     expect(note).toContain('source_url: https://example.com/post');
+    expect(note).toContain('feed_folder: AI Coding/Primary');
+    expect(note).toContain('feed_tier: primary');
     expect(note).toContain('# Example Article');
   });
 });
