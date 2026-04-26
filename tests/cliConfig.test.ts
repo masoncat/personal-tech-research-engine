@@ -81,6 +81,40 @@ describe('config-aware cli flows', () => {
     expect(rawFiles).toHaveLength(1);
   });
 
+  it('collect-rss provides a scheduler-friendly entrypoint for configured feeds', async () => {
+    const { configPath, stateRoot } = await createConfigFixture();
+    const feedXml = `<?xml version="1.0"?>
+      <rss version="2.0">
+        <channel>
+          <title>Example Feed</title>
+          <item>
+            <title>Scheduled Post</title>
+            <link>https://example.com/post-2</link>
+            <pubDate>Sat, 26 Apr 2026 12:00:00 GMT</pubDate>
+          </item>
+        </channel>
+      </rss>`;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL | Request) => {
+        if (String(input) === 'https://example.com/feed.xml') {
+          return new Response(feedXml, { status: 200 });
+        }
+        throw new Error(`Unexpected fetch: ${String(input)}`);
+      })
+    );
+
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const exitCode = await runCli(['collect-rss', '--config', configPath]);
+
+    expect(exitCode).toBe(0);
+    expect(logSpy).toHaveBeenCalledWith('Collected 1 raw RSS record(s).');
+
+    const rawFiles = await readdir(path.join(stateRoot, 'raw'));
+    expect(rawFiles).toHaveLength(1);
+  });
+
   it('runs configured rss feeds through the full pipeline', async () => {
     const { configPath, vaultRoot } = await createConfigFixture();
     const feedXml = `<?xml version="1.0"?>

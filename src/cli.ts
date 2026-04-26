@@ -56,6 +56,15 @@ export async function runCli(argv: string[]): Promise<number> {
         });
 
     switch (command) {
+      case 'collect-rss': {
+        if (!projectConfig) {
+          console.error('collect-rss requires --config');
+          return 1;
+        }
+        const count = await collectConfiguredFeeds(projectConfig.rssFeeds, runtime.stateRoot);
+        console.log(`Collected ${count} raw RSS record(s).`);
+        return 0;
+      }
       case 'sources': {
         if (subcommand === 'list') {
           if (!projectConfig) {
@@ -142,7 +151,7 @@ export async function runCli(argv: string[]): Promise<number> {
         return 0;
       }
       default:
-        console.error('Supported commands: collect, ingest, score, sync, run-once, sources');
+        console.error('Supported commands: collect-rss, collect, ingest, score, sync, run-once, sources');
         return 1;
     }
   } catch (error) {
