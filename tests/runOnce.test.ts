@@ -55,11 +55,13 @@ describe('runOnce', () => {
             <title>OpenAI Coding Update</title>
             <link>https://example.com/coding</link>
             <pubDate>Sat, 26 Apr 2026 12:00:00 GMT</pubDate>
+            <description>Codex agents sdk api developer workflow update.</description>
           </item>
           <item>
             <title>OpenAI Policy Update</title>
             <link>https://example.com/policy</link>
             <pubDate>Sat, 26 Apr 2026 12:00:00 GMT</pubDate>
+            <description>Codex agents sdk api developer workflow roadmap for developers.</description>
           </item>
         </channel>
       </rss>`;
@@ -98,13 +100,20 @@ describe('runOnce', () => {
       );
       expect(result.rawCount).toBe(2);
       expect(result.materialCount).toBe(2);
-      expect(result.syncedCount).toBe(1);
+      expect(result.syncedCount).toBe(2);
 
       const note = await readFile(
         path.join(root, 'vault', '02 Sources', 'News', 'openai-coding-update.md'),
         'utf8'
       );
       expect(note).toContain('OpenAI Coding Update');
+
+      const fallbackNote = await readFile(
+        path.join(root, 'vault', '02 Sources', 'News', 'openai-policy-update.md'),
+        'utf8'
+      );
+      expect(fallbackNote).toContain('OpenAI Policy Update');
+      expect(fallbackNote).toContain('feed_tier: primary');
 
       const materialFiles = await readdir(path.join(root, 'state', 'materials'));
       expect(materialFiles).toHaveLength(2);
@@ -120,10 +129,10 @@ describe('runOnce', () => {
       const rejectMaterial = materials.find((material) => material.sourceUrl === 'https://example.com/policy');
       expect(rejectMaterial).toBeTruthy();
       if (!rejectMaterial) {
-        throw new Error('Expected reject material for 403 article');
+        throw new Error('Expected material for 403 article');
       }
-      expect(rejectMaterial.content).toBe('');
-      expect(rejectMaterial.normalizedMetadata.ingestError).toBe('Failed to fetch https://example.com/policy: 403');
+      expect(rejectMaterial.content).toContain('Codex agents sdk api developer workflow roadmap for developers.');
+      expect(rejectMaterial.normalizedMetadata.ingestFallback).toBe('rss-raw-text');
     } finally {
       globalThis.fetch = originalFetch;
     }

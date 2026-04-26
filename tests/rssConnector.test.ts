@@ -11,6 +11,7 @@ describe('rss connector', () => {
             <title>Post 1</title>
             <link>https://example.com/post-1</link>
             <pubDate>Sat, 26 Apr 2026 12:00:00 GMT</pubDate>
+            <description>Codex, agents, and API workflow update.</description>
           </item>
         </channel>
       </rss>`;
@@ -20,5 +21,6 @@ describe('rss connector', () => {
     expect(records).toHaveLength(1);
     expect(records[0].kind).toBe('url');
     expect(records[0].sourceUrl).toBe('https://example.com/post-1');
+    expect(records[0].rawText).toContain('Codex, agents, and API workflow update.');
   });
 });

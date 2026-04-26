@@ -6,6 +6,15 @@ interface ParsedItem {
   title?: string;
   link?: string;
   pubDate?: string;
+  description?: string;
+  'content:encoded'?: string;
+}
+
+function stripHtml(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined;
+  }
+  return value.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export async function collectRssFeed(xml: string, feedUrl: string): Promise<RawSourceRecord[]> {
@@ -23,6 +32,7 @@ export async function collectRssFeed(xml: string, feedUrl: string): Promise<RawS
       kind: 'url' as const,
       sourceUrl: item.link,
       title: item.title,
+      rawText: stripHtml(item['content:encoded'] ?? item.description),
       publishedAt: item.pubDate ? new Date(item.pubDate).toISOString() : null,
       collectedAt: new Date().toISOString(),
       feedUrl,

@@ -46,4 +46,32 @@ describe('ingestRawRecord', () => {
     expect(material.title).toBe('Example Article');
     expect(material.content).toContain('Important paragraph.');
   });
+
+  it('falls back to rss summary text when article fetch fails', async () => {
+    const record: RawSourceRecord = {
+      id: 'url-2',
+      kind: 'url',
+      sourceUrl: 'https://example.com/blocked',
+      title: 'Blocked Article',
+      rawText: 'Codex agents sdk developer workflow fallback summary.',
+      collectedAt: '2026-04-26T00:00:00.000Z',
+      feedUrl: 'https://example.com/feed.xml',
+      metadata: {
+        sourceHint: 'rss'
+      }
+    };
+
+    const material = await ingestRawRecord(record, {
+      fetchText: async () => {
+        throw new Error('Failed to fetch https://example.com/blocked: 403');
+      },
+      extractPdfText: async () => {
+        throw new Error('not used');
+      }
+    });
+
+    expect(material.title).toBe('Blocked Article');
+    expect(material.content).toContain('Codex agents sdk developer workflow fallback summary.');
+    expect(material.normalizedMetadata.ingestFallback).toBe('rss-raw-text');
+  });
 });

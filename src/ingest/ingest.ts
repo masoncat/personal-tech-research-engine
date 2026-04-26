@@ -41,12 +41,21 @@ export async function ingestRawRecord(record: RawSourceRecord, dependencies: Ing
 
   let title = record.title ?? 'Untitled';
   let content = record.rawText?.trim() ?? '';
+  let ingestFallback: string | null = null;
 
   if (record.kind === 'url' && record.sourceUrl) {
-    const html = await fetchText(record.sourceUrl);
-    const extraction = extractHtmlContent(html);
-    title = extraction.title || title;
-    content = extraction.content;
+    try {
+      const html = await fetchText(record.sourceUrl);
+      const extraction = extractHtmlContent(html);
+      title = extraction.title || title;
+      content = extraction.content;
+    } catch (error) {
+      if (content) {
+        ingestFallback = 'rss-raw-text';
+      } else {
+        throw error;
+      }
+    }
   }
 
   if (record.kind === 'pdf' && record.sourcePath) {
@@ -78,7 +87,8 @@ export async function ingestRawRecord(record: RawSourceRecord, dependencies: Ing
       feedSiteUrl: record.metadata?.feedSiteUrl ?? null,
       feedFolder: record.metadata?.feedFolder ?? null,
       feedTier: record.metadata?.feedTier ?? null,
-      feedWeight: record.metadata?.feedWeight ?? null
+      feedWeight: record.metadata?.feedWeight ?? null,
+      ingestFallback
     }
   };
 }
