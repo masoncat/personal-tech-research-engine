@@ -47,4 +47,40 @@ describe('evaluateMaterial', () => {
     expect(evaluation.route).toBe('archive');
     expect(evaluation.duplicateOf).toEqual(['mat-1']);
   });
+
+  it('gives higher scores to primary-weight feeds than watchlist-weight feeds', () => {
+    const baseMaterial: Material = {
+      id: 'mat-3',
+      sourceType: 'news',
+      sourceUrl: 'https://example.com/post',
+      title: 'Agent workflow update',
+      content: 'agent workflow mcp reliability update '.repeat(12),
+      publishedAt: recentIso,
+      collectedAt: recentIso,
+      normalizedMetadata: {
+        contentHash: 'hash-3'
+      }
+    };
+
+    const primaryEvaluation = evaluateMaterial({
+      ...baseMaterial,
+      normalizedMetadata: {
+        ...baseMaterial.normalizedMetadata,
+        feedTier: 'primary',
+        feedWeight: 1
+      }
+    });
+    const watchlistEvaluation = evaluateMaterial({
+      ...baseMaterial,
+      id: 'mat-4',
+      normalizedMetadata: {
+        ...baseMaterial.normalizedMetadata,
+        contentHash: 'hash-4',
+        feedTier: 'watchlist',
+        feedWeight: 0.25
+      }
+    });
+
+    expect(primaryEvaluation.totalScore).toBeGreaterThan(watchlistEvaluation.totalScore);
+  });
 });

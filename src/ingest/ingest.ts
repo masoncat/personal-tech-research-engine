@@ -73,7 +73,12 @@ export async function ingestRawRecord(record: RawSourceRecord, dependencies: Ing
       contentHash: sha256(normalizedContent),
       summaryPreview: summarizePreview(normalizedContent),
       sourcePath: record.sourcePath ?? null,
-      feedUrl: record.feedUrl ?? null
+      feedUrl: record.feedUrl ?? null,
+      feedTitle: record.metadata?.feedTitle ?? null,
+      feedSiteUrl: record.metadata?.feedSiteUrl ?? null,
+      feedFolder: record.metadata?.feedFolder ?? null,
+      feedTier: record.metadata?.feedTier ?? null,
+      feedWeight: record.metadata?.feedWeight ?? null
     }
   };
 }

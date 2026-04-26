@@ -37,5 +37,7 @@ describe('loadProjectConfig', () => {
     expect(config.vaultRoot).toBe(path.join(root, 'vault'));
     expect(config.stateRoot).toBe(path.join(root, 'state'));
     expect(config.rssFeeds[0]?.xmlPath).toBe(path.join(root, 'fixtures', 'feed.xml'));
+    expect(config.rssFeeds[0]?.tier).toBe('discovery');
+    expect(config.rssFeeds[0]?.weight).toBe(0.5);
   });
 });

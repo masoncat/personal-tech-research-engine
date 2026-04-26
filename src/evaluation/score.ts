@@ -25,10 +25,35 @@ function computeRecencyBoost(publishedAt: string | null): number {
   return 4;
 }
 
+function readFeedWeight(material: Material): number {
+  const raw = material.normalizedMetadata.feedWeight;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return raw;
+  }
+  return 0.5;
+}
+
+function readFeedTierBonus(material: Material): number {
+  const tier = material.normalizedMetadata.feedTier;
+  switch (tier) {
+    case 'primary':
+      return 10;
+    case 'practitioner':
+      return 6;
+    case 'watchlist':
+      return -8;
+    case 'discovery':
+    default:
+      return 0;
+  }
+}
+
 export function evaluateMaterial(material: Material, context: EvaluationContext = {}): MaterialEvaluation {
   const contentLower = `${material.title} ${material.content}`.toLowerCase();
   const hitCount = relevanceTerms.filter((term) => contentLower.includes(term)).length;
   const headingBonus = material.content.includes('#') ? 10 : 0;
+  const feedWeight = readFeedWeight(material);
+  const feedTierBonus = readFeedTierBonus(material);
   const relevanceScore = clamp(30 + hitCount * 10);
   const qualityScore = clamp(
     20 +
@@ -36,11 +61,16 @@ export function evaluateMaterial(material: Material, context: EvaluationContext 
       headingBonus +
       (material.sourceType === 'doc' ? 10 : 0) +
       (material.sourceType === 'paper' ? 8 : 0) +
-      (material.sourceType === 'article' ? 5 : 0)
+      (material.sourceType === 'article' ? 5 : 0) +
+      feedTierBonus
   );
   const noveltyScore = clamp(20 + computeRecencyBoost(material.publishedAt) + (context.duplicateOf?.length ? -20 : 10));
   const duplicateOf = context.duplicateOf ?? [];
-  const totalScore = clamp((relevanceScore + qualityScore + noveltyScore) / 3 + (duplicateOf.length ? 0 : 15));
+  const totalScore = clamp(
+    (relevanceScore + qualityScore + noveltyScore) / 3 +
+      (duplicateOf.length ? 0 : 15) +
+      (feedWeight - 0.5) * 20
+  );
 
   let route: MaterialEvaluation['route'];
   if (!material.content.trim()) {

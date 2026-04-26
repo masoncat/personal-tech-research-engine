@@ -52,13 +52,33 @@ async function collectInput(input: CollectInput): Promise<RawSourceRecord[]> {
 
 async function collectFeed(feed: ProjectRssFeed): Promise<RawSourceRecord[]> {
   if (feed.xmlPath) {
-    return collectRssFeed(await loadRssXmlFile(feed.xmlPath), feed.url);
+    return (await collectRssFeed(await loadRssXmlFile(feed.xmlPath), feed.url)).map((record) => ({
+      ...record,
+      metadata: {
+        ...(record.metadata ?? {}),
+        feedTitle: feed.title ?? null,
+        feedSiteUrl: feed.siteUrl ?? null,
+        feedFolder: feed.folder ?? null,
+        feedTier: feed.tier ?? 'discovery',
+        feedWeight: feed.weight ?? 0.5
+      }
+    }));
   }
   const response = await fetch(feed.url);
   if (!response.ok) {
     throw new Error(`Failed to fetch RSS feed ${feed.url}: ${response.status}`);
   }
-  return collectRssFeed(await response.text(), feed.url);
+  return (await collectRssFeed(await response.text(), feed.url)).map((record) => ({
+    ...record,
+    metadata: {
+      ...(record.metadata ?? {}),
+      feedTitle: feed.title ?? null,
+      feedSiteUrl: feed.siteUrl ?? null,
+      feedFolder: feed.folder ?? null,
+      feedTier: feed.tier ?? 'discovery',
+      feedWeight: feed.weight ?? 0.5
+    }
+  }));
 }
 
 function findDuplicates(material: Material, existingMaterials: Material[]): string[] {

@@ -167,7 +167,9 @@ describe('config-aware cli flows', () => {
       url: 'https://example.com/feed-2.xml',
       title: 'New Feed',
       siteUrl: 'https://example.com/two',
-      folder: 'AI Coding'
+      folder: 'AI Coding',
+      tier: 'discovery',
+      weight: 0.5
     });
   });
 });

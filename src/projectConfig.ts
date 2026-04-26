@@ -3,12 +3,16 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { ImportedFeed } from './opml.js';
 
+export type FeedTier = 'primary' | 'practitioner' | 'discovery' | 'watchlist';
+
 export interface ProjectRssFeed {
   url: string;
   xmlPath?: string;
   title?: string;
   siteUrl?: string;
   folder?: string;
+  tier?: FeedTier;
+  weight?: number;
 }
 
 export interface ProjectConfig {
@@ -24,12 +28,32 @@ interface RawProjectConfig {
 }
 
 const defaultConfigPath = 'research-engine.config.json';
+const defaultTier: FeedTier = 'discovery';
+const defaultTierWeights: Record<FeedTier, number> = {
+  primary: 1,
+  practitioner: 0.8,
+  discovery: 0.5,
+  watchlist: 0.25
+};
 
 function resolveMaybeRelative(baseDir: string, value: string | undefined): string | undefined {
   if (!value) {
     return undefined;
   }
   return path.isAbsolute(value) ? value : path.resolve(baseDir, value);
+}
+
+function normalizeFeed(feed: ProjectRssFeed, configDir: string): ProjectRssFeed {
+  const tier = feed.tier ?? defaultTier;
+  return {
+    url: feed.url,
+    xmlPath: resolveMaybeRelative(configDir, feed.xmlPath),
+    title: feed.title,
+    siteUrl: feed.siteUrl,
+    folder: feed.folder,
+    tier,
+    weight: feed.weight ?? defaultTierWeights[tier]
+  };
 }
 
 export async function loadProjectConfig(configPath = defaultConfigPath): Promise<ProjectConfig> {
@@ -40,13 +64,7 @@ export async function loadProjectConfig(configPath = defaultConfigPath): Promise
   return {
     vaultRoot: resolveMaybeRelative(configDir, raw.vaultRoot),
     stateRoot: resolveMaybeRelative(configDir, raw.stateRoot),
-    rssFeeds: (raw.rssFeeds ?? []).map((feed) => ({
-      url: feed.url,
-      xmlPath: resolveMaybeRelative(configDir, feed.xmlPath),
-      title: feed.title,
-      siteUrl: feed.siteUrl,
-      folder: feed.folder
-    }))
+    rssFeeds: (raw.rssFeeds ?? []).map((feed) => normalizeFeed(feed, configDir))
   };
 }
 
@@ -72,7 +90,9 @@ export async function importFeedsIntoProjectConfig(
       url: feed.url,
       title: feed.title,
       siteUrl: feed.siteUrl,
-      folder: feed.folder
+      folder: feed.folder,
+      tier: defaultTier,
+      weight: defaultTierWeights[defaultTier]
     });
     existingByUrl.add(feed.url);
     imported += 1;
