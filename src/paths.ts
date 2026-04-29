@@ -6,6 +6,8 @@ export interface DataPaths {
   materialsDir: string;
   evaluationsDir: string;
   syncDir: string;
+  impactPendingDir: string;
+  impactApprovedDir: string;
 }
 
 export function getDataPaths(stateRoot: string): DataPaths {
@@ -13,7 +15,9 @@ export function getDataPaths(stateRoot: string): DataPaths {
     rawDir: path.join(stateRoot, 'raw'),
     materialsDir: path.join(stateRoot, 'materials'),
     evaluationsDir: path.join(stateRoot, 'evaluations'),
-    syncDir: path.join(stateRoot, 'sync')
+    syncDir: path.join(stateRoot, 'sync'),
+    impactPendingDir: path.join(stateRoot, 'impact-cards', 'pending'),
+    impactApprovedDir: path.join(stateRoot, 'impact-cards', 'approved')
   };
 }
 
