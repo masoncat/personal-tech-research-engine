@@ -40,4 +40,43 @@ describe('loadProjectConfig', () => {
     expect(config.rssFeeds[0]?.tier).toBe('discovery');
     expect(config.rssFeeds[0]?.weight).toBe(0.5);
   });
+
+  it('defaults officialSources to an empty array and resolves xmlPath', async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), 'ptre-config-official-'));
+    cleanupPaths.push(root);
+
+    await mkdir(path.join(root, 'fixtures'), { recursive: true });
+    const configPath = path.join(root, 'research-engine.config.json');
+    await writeFile(
+      configPath,
+      JSON.stringify({
+        rssFeeds: [],
+        officialSources: [
+          {
+            id: 'google-workspace-updates',
+            publisher: 'Google Workspace',
+            productFamily: 'Workspace',
+            kind: 'rss',
+            url: 'https://workspaceupdates.googleblog.com/feed.xml',
+            xmlPath: './fixtures/google.xml',
+            priority: 'high'
+          }
+        ]
+      })
+    );
+
+    const config = await loadProjectConfig(configPath);
+
+    expect(config.officialSources).toEqual([
+      {
+        id: 'google-workspace-updates',
+        publisher: 'Google Workspace',
+        productFamily: 'Workspace',
+        kind: 'rss',
+        url: 'https://workspaceupdates.googleblog.com/feed.xml',
+        xmlPath: path.join(root, 'fixtures', 'google.xml'),
+        priority: 'high'
+      }
+    ]);
+  });
 });

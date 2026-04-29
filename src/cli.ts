@@ -2,8 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { mergeRuntimePaths, resolveRuntimePaths } from './config.js';
 import { collectConfiguredFeeds, collectOnly, ingestStored, loadRssXmlFile, runConfiguredRssFeeds, runOnce, scoreStored, syncStored } from './pipeline/runOnce.js';
 import type { CollectInput } from './connectors/types.js';
+import type { ImpactCard } from './domain.js';
 import { importFeedsIntoProjectConfig, loadProjectConfig } from './projectConfig.js';
 import { parseOpmlFeeds } from './opml.js';
+import { createStore } from './state/store.js';
+import { buildImpactCard } from './impact/buildImpactCard.js';
+import { renderImpactCard } from './impact/renderImpactCard.js';
 
 function parseOptions(args: string[]): Record<string, string> {
   const options: Record<string, string> = {};
@@ -150,8 +154,92 @@ export async function runCli(argv: string[]): Promise<number> {
         console.log(JSON.stringify(result));
         return 0;
       }
+      case 'impact-cards': {
+        const store = createStore(runtime.stateRoot);
+        await store.ensureReady();
+
+        if (subcommand === 'list') {
+          const status = options.status === 'approved' ? 'approved' : 'pending';
+          const cards = await store.listImpactCards(status);
+          for (const card of cards) {
+            console.log(renderImpactCard(card));
+          }
+          return 0;
+        }
+
+        if (subcommand === 'generate') {
+          const materials = await store.listMaterials();
+          const evaluations = await store.listEvaluations();
+          const evaluationMap = new Map(evaluations.map((entry) => [entry.materialId, entry]));
+
+          let generated = 0;
+          for (const material of materials) {
+            const evaluation = evaluationMap.get(material.id);
+            if (!evaluation) {
+              continue;
+            }
+
+            const card = await buildImpactCard({ material, evaluation });
+            if (card.changedWorkflowAction.length === 0) {
+              continue;
+            }
+            if (await store.findImpactCard(card.id)) {
+              continue;
+            }
+
+            await store.writeImpactCard(card);
+            generated += 1;
+          }
+
+          console.log(`Generated ${generated} impact card(s).`);
+          return 0;
+        }
+
+        if (subcommand === 'review') {
+          if (!options.id || !options.decision) {
+            console.error('impact-cards review requires --id and --decision');
+            return 1;
+          }
+
+          if (!['approve', 'watch', 'reject'].includes(options.decision)) {
+            console.error('impact-cards review supports --decision approve, watch, or reject');
+            return 1;
+          }
+
+          const current = await store.readImpactCard('pending', options.id);
+          if (!current || current.editorStatus !== 'pending') {
+            console.error(`Pending impact card not found: ${options.id}`);
+            return 1;
+          }
+
+          const editorStatus: ImpactCard['editorStatus'] =
+            options.decision === 'approve'
+              ? 'approved'
+              : options.decision === 'watch'
+                ? 'watch'
+                : 'rejected';
+          const actionability: ImpactCard['actionability'] =
+            options.decision === 'watch'
+              ? 'watch'
+              : options.decision === 'reject'
+                ? 'ignore'
+                : current.actionability;
+          const updated: ImpactCard = {
+            ...current,
+            editorStatus,
+            actionability,
+            editorNote: options.note ?? current.editorNote,
+          };
+          await store.writeImpactCard(updated);
+          console.log(renderImpactCard(updated));
+          return 0;
+        }
+
+        console.error('Supported impact-cards commands: impact-cards generate, impact-cards list, impact-cards review');
+        return 1;
+      }
       default:
-        console.error('Supported commands: collect-rss, collect, ingest, score, sync, run-once, sources');
+        console.error('Supported commands: collect-rss, collect, ingest, score, sync, run-once, sources, impact-cards');
         return 1;
     }
   } catch (error) {

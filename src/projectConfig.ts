@@ -5,6 +5,16 @@ import type { ImportedFeed } from './opml.js';
 
 export type FeedTier = 'primary' | 'practitioner' | 'discovery' | 'watchlist';
 
+export interface OfficialSource {
+  id: string;
+  publisher: string;
+  productFamily: string;
+  kind: 'rss' | 'blog-page' | 'docs-updates' | 'release-feed' | 'manual-url';
+  url: string;
+  xmlPath?: string;
+  priority: 'high' | 'medium' | 'low';
+}
+
 export interface ProjectRssFeed {
   url: string;
   xmlPath?: string;
@@ -19,12 +29,14 @@ export interface ProjectConfig {
   vaultRoot?: string;
   stateRoot?: string;
   rssFeeds: ProjectRssFeed[];
+  officialSources: OfficialSource[];
 }
 
 interface RawProjectConfig {
   vaultRoot?: string;
   stateRoot?: string;
   rssFeeds?: ProjectRssFeed[];
+  officialSources?: OfficialSource[];
 }
 
 const defaultConfigPath = 'research-engine.config.json';
@@ -64,7 +76,11 @@ export async function loadProjectConfig(configPath = defaultConfigPath): Promise
   return {
     vaultRoot: resolveMaybeRelative(configDir, raw.vaultRoot),
     stateRoot: resolveMaybeRelative(configDir, raw.stateRoot),
-    rssFeeds: (raw.rssFeeds ?? []).map((feed) => normalizeFeed(feed, configDir))
+    rssFeeds: (raw.rssFeeds ?? []).map((feed) => normalizeFeed(feed, configDir)),
+    officialSources: (raw.officialSources ?? []).map((source) => ({
+      ...source,
+      xmlPath: resolveMaybeRelative(configDir, source.xmlPath)
+    }))
   };
 }
 
