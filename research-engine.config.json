@@ -1,0 +1,14 @@
+{
+  "stateRoot": "./data",
+  "vaultRoot": "./Vault",
+  "rssFeeds": [
+    {
+      "url": "https://openai.com/news/rss.xml",
+      "title": "OpenAI News",
+      "siteUrl": "https://openai.com/news/",
+      "folder": "AI Coding/Primary",
+      "tier": "primary",
+      "weight": 1
+    }
+  ]
+}
